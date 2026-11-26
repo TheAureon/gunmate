@@ -1,5 +1,5 @@
 // Pure game rules for Gunmate: chess movement, guns instead of captures, ballistic shots.
-// No rendering here, so this file runs in Node too (see scripts/test-chess-shooter.mjs).
+// No rendering here, so this file runs in Node too (see scripts/test.mjs).
 
 export const CLASSIC = 'classic';
 export const MERCIZERO = 'mercizero';

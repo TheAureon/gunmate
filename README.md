@@ -4,7 +4,8 @@ Chess, but every piece is armed. Low-poly 3D, played from the pieces' own eyes.
 
 ## Play
 
-Open `index.html` at the repo root. It's the whole game in one self-contained file (no network, no build).
+Open `index.html`. It's the whole game in one self-contained file (no network, no build): double-click it,
+or host it anywhere, such as GitHub Pages.
 
 ## Rules
 
@@ -288,16 +289,32 @@ src/audio.js      synthesized sound effects
 src/music.js      procedural soundtrack (WebAudio sequencer)
 ```
 
-```bash
-npm run dev:chess
-```
+Install once:
 
 ```bash
-npm run build:chess
+npm install
 ```
+
+Run the dev server (opens `dev.html`, reloads on change):
 
 ```bash
-npm run test:chess
+npm run dev
 ```
 
-The build regenerates the root `index.html`; commit it with source changes.
+Build the playable `index.html` (commit it with source changes):
+
+```bash
+npm run build
+```
+
+Run the tests (rules, AI, progression, puzzles):
+
+```bash
+npm test
+```
+
+Regenerate the puzzle library after changing the generator:
+
+```bash
+npm run gen-puzzles
+```

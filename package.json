@@ -1,0 +1,19 @@
+{
+  "name": "gunmate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gunmate: chess where every piece is armed. Low-poly 3D, played first-person from your pieces.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/make-playable.mjs",
+    "test": "node scripts/test.mjs",
+    "gen-puzzles": "node scripts/gen-puzzles.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "6.0.7"
+  }
+}
