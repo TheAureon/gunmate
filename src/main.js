@@ -13,7 +13,7 @@ import { Minimap } from './minimap.js';
 import { icon, pieceIcon, hydrateIcons } from './icons.js';
 import {
   Progress, BADGES, BADGE_XP, CONTRACTS, TITLES, PERKS, PRESTIGE_LEVEL, MASTERY_TIERS, MASTERY_REWARDS,
-  masteryTier, dayKey, xpForLevel, levelOf, rankOf,
+  masteryTier, dayKey, xpForLevel, levelOf, rankOf, DROP_TABLE, PITY,
 } from './progress.js';
 import { puzzleBattle, weeklyBattle, gauntletBattle, puzzleFor, weeklyFor, weekKey, GAUNTLET, GAUNTLET_XP, PUZZLE_XP, WEEKLY_XP } from './challenges.js';
 import { TRACKS } from './music.js';
@@ -1523,7 +1523,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'escape') {
     // Close the topmost panel first.
-    for (const id of ['promo', 'help', 'settings', 'briefing', 'campaign', 'challenges', 'editor', 'puzzles', 'badges']) {
+    for (const id of ['promo', 'help', 'settings', 'briefing', 'campaign', 'challenges', 'editor', 'puzzles', 'crates', 'badges']) {
       if (id === 'badges' && !$('shop').classList.contains('hidden')) return closeShop();
       if (id !== 'promo' && !$(id).classList.contains('hidden')) return closeOverlay(id);
     }
@@ -1808,6 +1808,7 @@ window.addEventListener('resize', () => {
 const progress = new Progress((e) => {
   if (e.type === 'xp') xpPop(e.amount, e.label);
   else if (e.type === 'badge') toast(`<span class="t-icon">${e.badge.icon}</span><div><small>Badge unlocked · +${BADGE_XP} XP</small><b>${e.badge.name}</b><span>${e.badge.desc}</span></div>`, 'badge');
+  else if (e.type === 'crate') toast(`<span class="t-icon">📦</span><div><small>Loot crate${e.n > 1 ? ` ×${e.n}` : ''}</small><b>${e.reason}</b><span>Open it from the main menu.</span></div>`, 'badge');
   else if (e.type === 'contract') toast(`<span class="t-icon">📋</span><div><small>Contract complete · +${e.contract.xp} XP</small><b>${e.contract.text}</b><span>Daily contract</span></div>`, 'badge');
   else if (e.type === 'reward') toast(`<span class="t-icon">🎁</span><div><small>Chapter ${e.chapter.id} complete</small><b>${e.skin.name} unlocked</b><span>Exclusive skin, equip it in the Shop.</span></div>`, 'level');
   else if (e.type === 'mastery') toast(`<span class="t-icon">${pieceIcon(e.piece, 'w')}</span><div><small>${R.NAMES[e.piece]} mastery ${'I II III IV V'.split(' ')[e.tier - 1]}</small><b>${MASTERY_TIERS[e.tier - 1]} kills with the ${R.NAMES[e.piece].toLowerCase()}</b><span>${e.reward || '+' + 30 * e.tier + ' XP'}</span></div>`, 'badge');
@@ -1864,6 +1865,10 @@ function renderProfile() {
   $('pf-badges').innerHTML = `${icon('medal')}${unlocked}/${BADGES.length}`;
   $('badge-count').textContent = `${unlocked} of ${BADGES.length} unlocked`;
   $('shop-menu-sub').textContent = `${progress.balance} XP to spend on skins`;
+  const nc = progress.p.crates.count;
+  $('crates-sub').textContent = nc ? `${nc} crate${nc > 1 ? 's' : ''} to open` : 'Win games and level up to earn crates';
+  $('crate-badge').textContent = nc;
+  $('crate-badge').classList.toggle('hidden', !nc);
   $('campaign-sub').textContent = `12 battles · ${progress.campaignStars}/36 stars`;
   renderContractsPanel();
 }
@@ -1915,7 +1920,7 @@ function renderSummary(sum) {
     lines.map((l) => `<li><span>${l.label}${l.n > 1 ? ` ×${l.n}` : ''}</span><b>+${l.amount}</b></li>`).join('') ||
     '<li><span>No XP this game</span><b>+0</b></li>';
   const gained = sum.endXp - sum.startXp;
-  $('ov-total').textContent = `+${gained} XP` + (sum.endLevel > sum.startLevel ? ` · Level up! ${sum.startLevel} → ${sum.endLevel}` : '');
+  $('ov-total').textContent = `+${gained} XP` + (sum.endLevel > sum.startLevel ? ` · Level up! ${sum.startLevel} → ${sum.endLevel}` : '') + (sum.crates ? ` · 📦 +${sum.crates} crate${sum.crates > 1 ? 's' : ''}` : '');
   $('ov-badges').innerHTML = sum.badges
     .map((id) => {
       const b = BADGES.find((x) => x.id === id);
@@ -2023,7 +2028,9 @@ function renderShop() {
         ? `Free · unlocks at level ${sk.rank}`
         : sk.campaign
           ? `Campaign reward · chapter ${sk.campaign}`
-          : sk.prestige
+          : sk.crate
+            ? `Loot crate · ${sk.crate}`
+            : sk.prestige
             ? 'Prestige reward'
             : owned
               ? sk.price ? 'Owned' : 'Free'
@@ -3250,6 +3257,92 @@ function updateDisco(time) {
 $('egg-back').addEventListener('click', endEgg);
 $('egg-act1').addEventListener('click', titanStomp);
 $('egg-act2').addEventListener('click', titanDance);
+
+// --- Loot crates screen -------------------------------------------------------------------------
+
+const RARITY_LABEL = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', legendary: 'Legendary' };
+let crateBusy = false;
+let lastDrop = null;
+
+function renderCrates() {
+  const c = progress.p.crates;
+  $('cr-count').textContent = c.count;
+  $('btn-open-crate').disabled = c.count < 1 || crateBusy;
+  $('btn-open-crate').lastChild.textContent = c.count ? `Open crate${c.count > 1 ? ` (${c.count} left)` : ''}` : 'No crates to open';
+  const left = PITY - c.pity;
+  $('cr-pity').textContent = `Rare or better guaranteed within ${left} crate${left === 1 ? '' : 's'}.`;
+  $('cr-rates').innerHTML = DROP_TABLE.map(([r, ch]) => `<li class="r-${r}"><b>${RARITY_LABEL[r]}</b><span>${Math.round(ch * 100)}%</span><em>${
+    r === 'common' ? '40–120 XP' : r === 'uncommon' ? 'A shop skin you don’t own (≤500 XP)' : r === 'rare' ? 'A crate-only skin' : 'A legendary crate-only skin'
+  }</em></li>`).join('');
+  $('cr-log').innerHTML = c.log.length
+    ? c.log.map((x) => `<span class="cr-chip r-${x.rarity}">${x.name}</span>`).join('')
+    : '<span class="sub">Nothing yet. Win games and level up to earn crates.</span>';
+  $('cr-earn').textContent = 'Earn crates: win against the computer (1), level up (1 per level), finish all daily contracts (1), finish a campaign chapter (2), prestige (3).';
+}
+
+function revealCard(drop) {
+  const name = drop.skin ? drop.skin.name : `${drop.xp} XP`;
+  const what = drop.skin
+    ? `${{ pieces: 'Piece', board: 'Board', guns: 'Gun', arena: 'Arena' }[drop.cat]} skin · ${drop.skin.desc}`
+    : drop.duplicate
+      ? 'You already own everything of this rarity, so it turned into XP.'
+      : 'Experience for your rank.';
+  const dots = drop.skin ? `<div class="sw big">${swatches(drop.cat, drop.skin).map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>` : '<div class="cr-xp">✦</div>';
+  return `<div class="cr-card r-${drop.rarity}">
+    <div class="cr-rarity">${RARITY_LABEL[drop.rarity]}</div>
+    ${dots}
+    <b class="cr-name">${name}</b>
+    <span class="cr-what">${what}</span>
+    ${drop.skin ? '<button class="primary slim" id="btn-equip-drop">Equip now</button>' : ''}
+  </div>`;
+}
+
+async function openCrateAnim() {
+  if (crateBusy || progress.p.crates.count < 1) return;
+  crateBusy = true;
+  $('crate-reveal').classList.add('hidden');
+  const box = $('crate-box');
+  box.className = 'crate shaking';
+  renderCrates();
+  for (let i = 0; i < 4; i++) {
+    sfx.click();
+    await wait(170);
+  }
+  const drop = progress.openCrate();
+  lastDrop = drop;
+  box.className = `crate open r-${drop.rarity}`;
+  if (drop.rarity === 'legendary') sfx.roar();
+  else sfx.shatter();
+  if (drop.rarity !== 'common') sfx.fanfare(true);
+  await wait(450);
+  $('crate-reveal').innerHTML = revealCard(drop);
+  $('crate-reveal').classList.remove('hidden');
+  const eq = $('btn-equip-drop');
+  if (eq) {
+    eq.addEventListener('click', () => {
+      progress.equip(drop.cat, drop.skin);
+      showSkin(drop.cat, drop.skin);
+      eq.textContent = '✓ Equipped';
+      eq.disabled = true;
+    });
+  }
+  crateBusy = false;
+  renderCrates();
+  renderProfile();
+}
+
+$('btn-crates').addEventListener('click', () => {
+  sfx.click();
+  $('crate-box').className = 'crate';
+  $('crate-reveal').classList.add('hidden');
+  renderCrates();
+  $('crates').classList.remove('hidden');
+});
+$('btn-open-crate').addEventListener('click', openCrateAnim);
+$('btn-crates-close').addEventListener('click', () => {
+  closeOverlay('crates');
+  renderProfile();
+});
 
 // --- Main loop -----------------------------------------------------------------------------
 

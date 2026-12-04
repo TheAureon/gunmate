@@ -100,6 +100,7 @@
         <button class="menu-btn" id="btn-puzzles" data-icon="grid"><b>Puzzles</b><span>Library, Puzzle Rush, editor</span></button>
         <button class="menu-btn" id="btn-vs-ai" data-icon="target"><b>Play vs Computer</b><span>Four difficulty levels</span></button>
         <button class="menu-btn" id="btn-vs-local" data-icon="users"><b>Pass &amp; Play</b><span>Play a friend on this device, no internet needed</span></button>
+        <button class="menu-btn" id="btn-crates" data-icon="box"><b>Loot crates <span id="crate-badge" class="crate-badge hidden">0</span></b><span id="crates-sub">Win games and level up to earn crates</span></button>
         <button class="menu-btn" id="btn-shop" data-icon="bag"><b>Shop</b><span id="shop-menu-sub">Spend XP on skins</span></button>
         <button class="menu-btn" id="btn-badges" data-icon="medal"><b>Badges &amp; Stats</b><span id="badge-count">Achievements and your record</span></button>
         <button class="menu-btn" id="btn-howto" data-icon="book"><b>How to Play</b><span>Rules and controls</span></button>
@@ -183,6 +184,26 @@
         <button class="secondary slim" id="egg-act1"></button>
         <button class="secondary slim" id="egg-act2"></button>
         <button class="primary slim" id="egg-back">Back</button>
+      </div>
+    </div>
+
+    <!-- Loot crates -->
+    <div id="crates" class="overlay hidden">
+      <div class="panel crate-panel">
+        <div class="shop-head">
+          <h2>Loot crates</h2>
+          <div class="wallet" data-icon="box"><b id="cr-count">0</b> to open</div>
+        </div>
+        <div class="crate-stage">
+          <div class="crate" id="crate-box"><div class="crate-glow"></div><div class="crate-lid"></div><div class="crate-body"></div></div>
+          <div class="crate-reveal hidden" id="crate-reveal"></div>
+        </div>
+        <button class="primary" id="btn-open-crate" data-icon="box">Open crate</button>
+        <p class="sub small-print" id="cr-pity"></p>
+        <details class="cr-odds"><summary>Drop rates</summary><ul id="cr-rates"></ul><p class="small-print sub" id="cr-earn"></p></details>
+        <div class="row-label">Recent drops</div>
+        <div class="cr-log" id="cr-log"></div>
+        <button class="secondary" id="btn-crates-close" data-icon="back">Back</button>
       </div>
     </div>
 

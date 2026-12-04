@@ -42,6 +42,22 @@ export const PIECE_SKINS = [
     w: { body: { c: 0xe2b33c, r: 0.28, m: 0.9 }, trim: { c: 0xfff1b0, r: 0.3, m: 0.6 } },
     b: { body: { c: 0x15121b, r: 0.12, m: 0.6 }, trim: { c: 0x9a3cff, r: 0.3, m: 0.4, e: 0x5a14b0, ei: 0.6 } },
   },
+  // Loot-crate exclusives (crate: rarity). Not sold in the shop.
+  {
+    id: 'pieces-jade', name: 'Jade', price: 0, crate: 'rare', desc: 'Carved green jade against black onyx. Loot crate.',
+    w: { body: { c: 0x5fbf8f, r: 0.3, m: 0.1 }, trim: { c: 0xd8c07a, r: 0.3, m: 0.7 } },
+    b: { body: { c: 0x14171a, r: 0.2, m: 0.3 }, trim: { c: 0x4fb889, r: 0.3, m: 0.2 } },
+  },
+  {
+    id: 'pieces-ember', name: 'Ember', price: 0, crate: 'rare', desc: 'Cooling lava, still glowing in the cracks. Loot crate.',
+    w: { body: { c: 0x3a2a26, r: 0.8, m: 0, e: 0xff5a10, ei: 0.12 }, trim: { c: 0xff7a1a, r: 0.4, m: 0, e: 0xff5a10, ei: 1.1 } },
+    b: { body: { c: 0x1a1210, r: 0.8, m: 0, e: 0x902000, ei: 0.1 }, trim: { c: 0xffb020, r: 0.4, m: 0, e: 0xff9a10, ei: 1.0 } },
+  },
+  {
+    id: 'pieces-diamond', name: 'Diamond', price: 0, crate: 'legendary', desc: 'Cut crystal that catches the light. Legendary loot.',
+    w: { body: { c: 0xe8f6ff, r: 0.05, m: 0.6, e: 0x4aa8ff, ei: 0.15 }, trim: { c: 0xffffff, r: 0.05, m: 0.9, e: 0x9ad4ff, ei: 0.6 } },
+    b: { body: { c: 0x1c2240, r: 0.05, m: 0.7, e: 0x3a1a8a, ei: 0.2 }, trim: { c: 0xc8a8ff, r: 0.05, m: 0.9, e: 0x9a6aff, ei: 0.8 } },
+  },
   {
     id: 'pieces-prestige', name: 'Prestige', price: 0, prestige: 1, desc: 'Ivory and onyx with a ruby glow. Prestige reward.',
     w: { body: { c: 0xfbf7ee, r: 0.2, m: 0.1 }, trim: { c: 0xff2a4a, r: 0.2, m: 0.3, e: 0xff1030, ei: 0.8 } },
@@ -62,6 +78,8 @@ export const BOARD_SKINS = [
   { id: 'board-ice', name: 'Glacier', price: 500, desc: 'Frozen blue ice.', light: { c: 0xe2f5ff, r: 0.12, m: 0.1 }, dark: { c: 0x6ca7d6, r: 0.12, m: 0.1 }, frame: { c: 0xa6d6f2, r: 0.2 } },
   { id: 'board-candy', name: 'Sweet Shop', price: 500, desc: 'Strawberry and blueberry frosting.', light: { c: 0xffdcec, r: 0.5 }, dark: { c: 0xb2a2ff, r: 0.5 }, frame: { c: 0xff8fc3, r: 0.5 } },
   { id: 'board-wartable', name: 'War Table', price: 0, campaign: 1, desc: 'Command-tent felt and brass. Campaign reward.', light: { c: 0x9fae7a, r: 0.95 }, dark: { c: 0x4d5e3a, r: 0.95 }, frame: { c: 0xb48a3c, r: 0.35, m: 0.8 } },
+  { id: 'board-grid', name: 'Neon Grid', price: 0, crate: 'rare', desc: 'A dark grid with glowing cyan squares. Loot crate.', light: { c: 0x0e2a33, r: 0.4, e: 0x00b8d4, ei: 0.25 }, dark: { c: 0x080c14, r: 0.4 }, frame: { c: 0x101820, r: 0.3, e: 0x00b8d4, ei: 0.4 } },
+  { id: 'board-holo', name: 'Hologram', price: 0, crate: 'legendary', desc: 'Shimmering projected light. Legendary loot.', light: { c: 0xb8a8ff, r: 0.15, m: 0.3, e: 0x7a5aff, ei: 0.35 }, dark: { c: 0x3a6aaa, r: 0.15, m: 0.3, e: 0x2a8aff, ei: 0.3 }, frame: { c: 0x1a1a2a, r: 0.2, m: 0.8, e: 0xff4ad8, ei: 0.35 } },
   { id: 'board-lava', name: 'Lava Field', price: 900, level: 5, desc: 'Basalt over glowing magma.', light: { c: 0x4a3f3b, r: 0.95 }, dark: { c: 0x1c1110, r: 0.85, e: 0xff3c00, ei: 0.045 }, frame: { c: 0x140b08, r: 0.9, e: 0x6a1802, ei: 0.08 } },
 ];
 
@@ -73,6 +91,8 @@ export const GUN_SKINS = [
   { id: 'guns-bubblegum', name: 'Bubblegum', price: 300, desc: 'Pink. Very pink.', metal: { c: 0xff7ab8, r: 0.35, m: 0.1 }, grip: { c: 0xffd1e6, r: 0.5 } },
   { id: 'guns-plasma', name: 'Plasma', price: 700, level: 3, desc: 'Glowing energy weapons.', metal: { c: 0x10202a, r: 0.3, m: 0.4, e: 0x00d0ff, ei: 0.9 }, grip: { c: 0x203040, r: 0.5, e: 0x0060a0, ei: 0.4 } },
   { id: 'guns-medal', name: 'Medal of Honor', price: 0, campaign: 3, desc: 'Bronze and navy blue. Campaign reward.', metal: { c: 0xb87333, r: 0.3, m: 0.9 }, grip: { c: 0x1f2f5a, r: 0.5 } },
+  { id: 'guns-crimson', name: 'Crimson', price: 0, crate: 'rare', desc: 'Blood-red steel. Loot crate.', metal: { c: 0x8a1420, r: 0.3, m: 0.7 }, grip: { c: 0x1a1a1a, r: 0.6 } },
+  { id: 'guns-laser', name: 'Laser', price: 0, crate: 'legendary', desc: 'Humming red energy rifles. Legendary loot.', metal: { c: 0x2a0a0a, r: 0.3, m: 0.4, e: 0xff2020, ei: 1.0 }, grip: { c: 0x101010, r: 0.4, e: 0x800000, ei: 0.5 } },
   { id: 'guns-gold', name: 'Solid Gold', price: 1200, level: 7, desc: 'Gold-plated everything.', metal: { c: 0xe9b93e, r: 0.25, m: 0.95 }, grip: { c: 0x3b1f10, r: 0.5 } },
 ];
 

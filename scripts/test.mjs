@@ -273,3 +273,37 @@ for (const mode of [R.CLASSIC, R.MERCIZERO]) {
   for (const badCode of ['hello', 'GM1-!!!', PZ.encodePuzzle({ placement: '8/8/8/8/8/8/8/R7', mode: R.MERCIZERO, goal: { type: 'king', n: 2 }, ai: 'easy' })]) { try { PZ.decodePuzzle(badCode); } catch { errs++; } }
   ok(errs === 3, 'bad codes are rejected with a message');
 }
+
+// Loot crates
+{
+  const P = await import('../src/progress.js');
+  const S = await import('../src/skins.js');
+  const pr = new P.Progress(() => {});
+  pr.beginGame({ vsAI: true, human: 'w', difficulty: 'normal', mode: R.CLASSIC });
+  pr.endGame({ winner: 'w', reason: 'checkmate: the king is besieged' });
+  ok(pr.p.crates.count >= 2, `a win earns a crate, and so does the level-up it causes (${pr.p.crates.count} crates)`);
+  const practice = new P.Progress(() => {});
+  ok(practice.openCrate() === null, 'no crate, nothing to open');
+  // Pity: an RNG that always rolls common still gives a rare by the 10th crate
+  const pity = new P.Progress(() => {});
+  pity.p.crates.count = 10;
+  const rarities = [];
+  for (let i = 0; i < 10; i++) rarities.push(pity.openCrate(() => 0.99 * (i < 9 ? 0.5 : 0.99)).rarity);
+  ok(rarities.slice(0, 9).every((r) => r === 'common') && ['rare', 'legendary'].includes(rarities[9]), 'pity timer: rare or better by the 10th crate ' + rarities.join(','));
+  // Uncommon gives an unowned shop skin; duplicates become XP
+  const u = new P.Progress(() => {});
+  u.p.crates.count = 1;
+  const drop = u.openCrate(() => 0.7); // 0.6–0.85 = uncommon
+  ok(drop.rarity === 'uncommon' && drop.skin && drop.skin.price > 0 && drop.skin.price <= 500 && u.owns(drop.skin), `uncommon drop: ${drop.skin && drop.skin.name}`);
+  const d = new P.Progress(() => {});
+  for (const cat of S.CATEGORIES) for (const s of cat.items) if (s.crate === 'rare') d.p.owned[s.id] = true;
+  d.p.crates.count = 1;
+  const xp0 = d.p.xp;
+  const dup = d.openCrate(() => 0.9); // rare
+  ok(dup.rarity === 'rare' && dup.duplicate && d.p.xp - xp0 >= 400, 'a rare you already own turns into 400 XP');
+  const jade = S.PIECE_SKINS.find((s) => s.id === 'pieces-jade');
+  ok(!new P.Progress(() => {}).owns(jade) && /loot crates/.test(new P.Progress(() => {}).canBuy(jade).why), 'crate skins are not free or for sale');
+  // Practice games (puzzles) don't earn crates: they never start a progress game
+  const pz = new P.Progress(() => {});
+  ok(pz.endGame({ winner: 'w', reason: 'target down' }) === null && pz.p.crates.count === 0, 'practice puzzles earn no crates');
+}

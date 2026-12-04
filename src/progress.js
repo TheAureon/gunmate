@@ -82,6 +82,8 @@ export const BADGES = [
   { id: 'secret-titan', secret: true, icon: '🗿', name: 'Titan Awakened', desc: 'Summoned the Chess Titan with GM1-ChessTitan.' },
   { id: 'secret-storm', secret: true, icon: '🌧️', name: 'Pawn Storm', desc: 'Made it rain pawns with GM1-PawnStorm.' },
   { id: 'secret-disco', secret: true, icon: '🪩', name: 'Night Fever', desc: 'Started the disco with GM1-Disco.' },
+  { id: 'lucky', icon: '🍀', name: 'Lucky', desc: 'Pull a legendary from a loot crate.' },
+  { id: 'hoarder', icon: '📦', name: 'Crate Cracker', desc: 'Open 25 loot crates.', progress: (s, p) => [p.crates.opened, 25] },
   { id: 'shopper', icon: '🛍️', name: 'Fashionista', desc: 'Buy your first skin in the shop.' },
   { id: 'collector', icon: '🎨', name: 'Collector', desc: 'Own 10 skins.', progress: (s, p) => [Object.keys(p.owned).length, 10] },
   { id: 'veteran', icon: '🎖️', name: 'Veteran', desc: 'Finish 10 games.', progress: (s) => [s.games, 10] },
@@ -110,6 +112,7 @@ function blank() {
     lib: {}, // library puzzle id -> { stars, fails }
     wpuzzle: '', // week of the last puzzle-of-the-week reward
     rush: { best: 0, runs: 0 },
+    crates: { count: 0, opened: 0, pity: 0, log: [] }, // loot crates: unopened, opened, crates since a rare, recent drops
     title: '', // equipped title id
     badges: {}, // id -> unlock timestamp
     stats: { games: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, shots: 0, hits: 0, bestStreak: 0, streak: 0, contracts: 0 },
@@ -136,6 +139,7 @@ export function load() {
       titles: p.titles || {},
       lib: p.lib || {},
       rush: { ...b.rush, ...(p.rush || {}) },
+      crates: { ...b.crates, ...(p.crates || {}) },
       equipped: { ...DEFAULT_EQUIPPED, ...(p.equipped || {}) },
     };
   } catch {
@@ -185,6 +189,7 @@ export class Progress {
     this.p.prestigeBase = this.p.xp; // level restarts at 1; XP to spend is untouched
     this.p.owned['pieces-prestige'] = true;
     this.unlock('prestige');
+    this.grantCrates(3, 'Prestige');
     this.checkTitles();
     this.save();
     return true;
@@ -307,7 +312,7 @@ export class Progress {
   }
   owns(skin) {
     if (skin.rank) return this.rankLevel >= skin.rank; // arenas and other rank unlocks
-    if (skin.campaign || skin.prestige) return !!this.p.owned[skin.id];
+    if (skin.campaign || skin.prestige || skin.crate) return !!this.p.owned[skin.id];
     return skin.price === 0 || !!this.p.owned[skin.id];
   }
   canBuy(skin) {
@@ -315,6 +320,7 @@ export class Progress {
     if (skin.campaign) return { ok: false, why: `Campaign reward: finish chapter ${skin.campaign}` };
     if (skin.rank) return { ok: false, why: `Unlocks at level ${skin.rank}` };
     if (skin.prestige) return { ok: false, why: 'Prestige reward' };
+    if (skin.crate) return { ok: false, why: `Found in loot crates (${skin.crate})` };
     if (skin.level && this.rankLevel < skin.level) return { ok: false, why: `Reach level ${skin.level}` };
     if (this.balance < skin.price) return { ok: false, why: `Need ${skin.price - this.balance} more XP` };
     return { ok: true };
@@ -343,7 +349,10 @@ export class Progress {
     if (this.game) this.game.xp.push({ label, amount });
     this.onEvent({ type: 'xp', amount, label });
     const after = this.level;
-    if (after > before) this.onEvent({ type: 'level', level: after, rank: rankOf(after) });
+    if (after > before) {
+      this.onEvent({ type: 'level', level: after, rank: rankOf(after) });
+      this.grantCrates(after - before, 'Level up');
+    }
   }
 
   unlock(id) {
@@ -396,6 +405,7 @@ export class Progress {
         this.p.stats.contracts++;
         this.onEvent({ type: 'contract', contract: c });
         this.addXp(c.xp, `Contract: ${c.text}`);
+        if (d.ids.every((x) => d.done[x])) this.grantCrates(1, 'All daily contracts');
       }
     }
   }
@@ -433,9 +443,69 @@ export class Progress {
       const cat = CATEGORIES.find((x) => x.key === ch.reward.cat);
       reward = cat.items.find((x) => x.id === ch.reward.id);
       this.onEvent({ type: 'reward', chapter: ch, skin: reward });
+      this.grantCrates(2, `Chapter ${ch.id} complete`);
     }
     if (done) this.unlock(`chapter-${ch.id}`);
     return { stars: got, newStars, best: c.stars[b.id] || 0, reward };
+  }
+
+  // --- Loot crates ------------------------------------------------------------------------
+  // Earned by playing (never bought). Each crate rolls a rarity, then a reward of that rarity;
+  // ten crates in a row without a rare or better guarantees one (the pity timer).
+
+  grantCrates(n, reason) {
+    if (n <= 0) return;
+    this.p.crates.count += n;
+    if (this.game) this.game.crates = (this.game.crates || 0) + n;
+    this.onEvent({ type: 'crate', n, reason });
+    this.save();
+  }
+
+  rollRarity(rng = Math.random) {
+    const c = this.p.crates;
+    if (c.pity >= PITY - 1) return rng() < LEGENDARY_SHARE_OF_RARE ? 'legendary' : 'rare';
+    const r = rng();
+    let acc = 0;
+    for (const [rarity, chance] of DROP_TABLE) {
+      acc += chance;
+      if (r < acc) return rarity;
+    }
+    return 'common';
+  }
+
+  openCrate(rng = Math.random) {
+    const c = this.p.crates;
+    if (c.count < 1) return null;
+    c.count--;
+    c.opened++;
+    const rarity = this.rollRarity(rng);
+    c.pity = rarity === 'rare' || rarity === 'legendary' ? 0 : c.pity + 1;
+    const pickFrom = (list) => list[Math.floor(rng() * list.length)];
+    const all = CATEGORIES.flatMap((cat) => cat.items.map((skin) => ({ cat: cat.key, skin })));
+    let drop;
+    if (rarity === 'common') {
+      drop = { rarity, xp: 40 + Math.floor(rng() * 81) };
+    } else {
+      const pool =
+        rarity === 'uncommon'
+          ? all.filter(({ skin }) => skin.price > 0 && skin.price <= 500 && !skin.campaign && !skin.prestige && !skin.rank && !skin.crate && !this.owns(skin))
+          : all.filter(({ skin }) => skin.crate === rarity && !this.owns(skin));
+      if (pool.length) {
+        const { cat, skin } = pickFrom(pool);
+        this.p.owned[skin.id] = true;
+        drop = { rarity, cat, skin };
+      } else {
+        // Already own everything of this rarity: it turns into XP.
+        drop = { rarity, xp: DUPLICATE_XP[rarity], duplicate: true };
+      }
+    }
+    if (drop.xp) this.addXp(drop.xp, `Loot crate (${rarity})`);
+    if (rarity === 'legendary') this.unlock('lucky');
+    c.log = [{ rarity, name: drop.skin ? drop.skin.name : `${drop.xp} XP`, at: Date.now() }, ...c.log].slice(0, 12);
+    this.checkCounters();
+    this.checkTitles();
+    this.save();
+    return drop;
   }
 
   // --- Game hooks ------------------------------------------------------------------------
@@ -539,6 +609,7 @@ export class Progress {
         s.streak++;
         s.bestStreak = Math.max(s.bestStreak, s.streak);
         this.addXp(WIN_XP[g.difficulty], 'Victory');
+        this.grantCrates(1, 'Victory');
         if (this.firstWinAvailable) {
           this.p.firstWin = dayKey();
           this.addXp(WIN_XP[g.difficulty], 'First win of the day (×2)');
@@ -638,3 +709,14 @@ export const TITLES = [
   { id: 'scholar', name: 'Scholar', desc: 'Earn 3 stars on every library puzzle.', xp: 300, when: (pr) => LIBRARY.every((x) => pr.p.lib[x.id] && pr.p.lib[x.id].stars >= 3) },
   { id: 'legend', name: 'Legend', desc: 'Unlock every badge.', xp: 500, when: (pr) => BADGES.every((b) => b.secret || pr.p.badges[b.id]) },
 ];
+
+// --- Loot crate odds ---------------------------------------------------------------------------
+export const DROP_TABLE = [
+  ['common', 0.6],
+  ['uncommon', 0.25],
+  ['rare', 0.12],
+  ['legendary', 0.03],
+];
+export const PITY = 10; // at most this many crates in a row without a rare or better
+const LEGENDARY_SHARE_OF_RARE = 0.2; // when the pity timer fires: 1 in 5 is legendary
+const DUPLICATE_XP = { uncommon: 250, rare: 400, legendary: 1000 };

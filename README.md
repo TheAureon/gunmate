@@ -84,7 +84,7 @@ badge is worth another 50 XP.
 
 Levels need 100, 300, 600, 1000… XP in total, and every two levels give a new rank, from Private up
 to Grandmaster. Your level, XP bar and badge count are on the main menu; **Badges & Stats** shows all
-45 badges (locked ones say how to get them, counters show progress) plus your record: games, wins,
+47 badges plus 3 secret ones (locked ones say how to get them, counters show progress) plus your record: games, wins,
 kills, accuracy and best win streak. The game-over screen lists what you earned that game.
 
 Progress is saved in the browser on this device. Settings has a reset button.
@@ -243,7 +243,36 @@ Hot Seat, Fashionista, Collector, Fog Walker (win a Fog of War game), Graduate /
 Veteran / High Command (finish each campaign chapter), Decorated (all 36 stars), Contractor (10
 contracts), Puzzler, On Fire (7-day puzzle streak), Rule Breaker (weekly win), Gauntlet Champion,
 Weapon Master (mastery V), Prestige, Librarian (30 puzzle stars), Trickster (all trick shots),
-Rush Hour (20 in Puzzle Rush), Architect (test a puzzle in the editor), Veteran (10 games), Centurion (100 kills), Trigger Happy (250 shots).
+Rush Hour (20 in Puzzle Rush), Architect (test a puzzle in the editor), Veteran (10 games), Centurion (100 kills), Trigger Happy (250 shots),
+Lucky (pull a legendary from a loot crate), Crate Cracker (open 25 loot crates).
+
+## Loot crates
+
+The one place Gunmate uses luck. Shots and the rules stay exact; crates only hand out cosmetics and XP.
+Crates are earned by playing, never bought:
+
+| How | Crates |
+| --- | --- |
+| Win a game against the computer | 1 |
+| Gain a level | 1 per level |
+| Finish all three daily contracts | 1 |
+| Finish a campaign chapter | 2 |
+| Prestige | 3 |
+
+Open them from **Loot crates** on the main menu (a red badge shows how many are waiting). Each crate rolls
+a rarity:
+
+| Rarity | Chance | Reward |
+| --- | --- | --- |
+| Common | 60% | 40–120 XP |
+| Uncommon | 25% | A shop skin you don't own yet (500 XP or less) |
+| Rare | 12% | A crate-only skin: Jade or Ember pieces, Neon Grid board, Crimson guns |
+| Legendary | 3% | A legendary crate-only skin: Diamond pieces, Hologram board, Laser guns |
+
+Ten crates in a row without a rare or better is impossible: the tenth is guaranteed rare (1 in 5 of
+those is legendary). If you already own everything of a rarity, the drop turns into XP instead (250 /
+400 / 1000). A new skin can be equipped straight from the reveal card. Crate-only skins show in the
+shop but can't be bought. Practice puzzles don't earn crates.
 
 ## UsForge leaderboard
 
