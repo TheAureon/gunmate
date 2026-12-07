@@ -200,6 +200,8 @@ const settings = {
   cover: loadPref('gunmate-cover', '1') === '1',
   hints: loadPref('gunmate-hints', '1') === '1',
   killcam: loadPref('gunmate-killcam', '1') === '1',
+  // Screen shake and screen flashes. Off by default for people who asked their OS for less motion.
+  shake: loadPref('gunmate-shake', typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? '0' : '1') === '1',
   track: loadPref('gunmate-track', 'march'),
 };
 
@@ -258,6 +260,90 @@ function tween(dur, fn) {
 }
 const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --- Juice: screen shake, hit-stop, slow motion, flashes, hit markers, kill streaks ----------
+
+const juice = { trauma: 0, stop: 0, slow: 1, slowT: 0 };
+// Trauma-based shake: the camera moves by trauma², so small hits barely nudge and big ones rock.
+function shake(amount) {
+  if (settings.shake) juice.trauma = Math.min(1, juice.trauma + amount);
+}
+// Freeze the animation for a beat so a hit lands with weight.
+function hitStop(ms) {
+  juice.stop = Math.max(juice.stop, ms / 1000);
+}
+function slowMo(scale, sec) {
+  juice.slow = scale;
+  juice.slowT = sec;
+}
+function screenFlash(kind) {
+  if (!settings.shake) return;
+  const el = $('juice-flash');
+  el.className = '';
+  void el.offsetWidth;
+  el.className = kind;
+}
+// A hit-marker cross where the bullet landed, in screen space.
+function hitMarker(pos, big = false) {
+  const v = pos.clone().project(camera);
+  if (v.z > 1) return;
+  const r = canvas.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = `hitmark${big ? ' big' : ''}`;
+  el.style.left = `${r.left + ((v.x + 1) / 2) * r.width}px`;
+  el.style.top = `${r.top + ((1 - v.y) / 2) * r.height}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 650);
+}
+// How hard each kind of kill hits: drives shake, hit-stop, light and particles.
+const KILL_POWER = { p: 0.3, n: 0.5, b: 0.5, r: 0.65, q: 0.85, k: 1 };
+// Kills on consecutive turns by the same side.
+const streaks = { w: 0, b: 0 };
+const STREAK_NAMES = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'RAMPAGE', 'UNSTOPPABLE', 'GODLIKE'];
+function streakName(n) {
+  return STREAK_NAMES[Math.min(n, STREAK_NAMES.length - 1)];
+}
+function killJuice(victim, shooterColor, pos, mine) {
+  const w = KILL_POWER[victim.type] ?? 0.3;
+  const enemy = victim.color !== shooterColor;
+  fx.impactFlash(pos, w, enemy ? 0xffa040 : 0xff5040);
+  fx.shockwave(new THREE.Vector3(pos.x, 0, pos.z), 0.7 + w * 1.3, enemy ? 0xffd070 : 0xff6a50);
+  fx.sparks(pos, Math.round(8 + w * 16), 0xffc050);
+  hitStop(50 + w * 90);
+  shake(0.22 + w * 0.45);
+  if (!replaying) {
+    if (enemy) streaks[shooterColor]++;
+    else streaks[shooterColor] = 0;
+  }
+  const n = streaks[shooterColor];
+  if (mine && enemy) {
+    hitMarker(pos, w >= 0.65);
+    screenFlash(w >= 0.85 ? 'kill big' : 'kill');
+    sfx.killConfirm(victim.type, n);
+    if (!replaying && n >= 2) {
+      setTimeout(() => {
+        streakBanner(streakName(n), n);
+        sfx.streak(n);
+      }, 260);
+    }
+  } else if (vsAI && victim.color === human) screenFlash('hurt');
+}
+function streakBanner(text, n) {
+  const el = document.createElement('div');
+  el.className = `streak s${Math.min(n, 6)}`;
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1500);
+}
+// Squash and stretch as a piece lands, plus a puff of dust.
+function landSquash(g, heavy) {
+  const s0 = g.scale.clone();
+  return tween(heavy ? 0.42 : 0.3, (k) => {
+    const sq = (heavy ? 0.26 : 0.16) * Math.exp(-6 * k) * Math.cos(14 * k);
+    if (k >= 1) g.scale.copy(s0);
+    else g.scale.set(s0.x * (1 + sq * 0.6), s0.y * (1 - sq), s0.z * (1 + sq * 0.6));
+  });
+}
 
 // --- Pieces in the scene -------------------------------------------------------------------
 
@@ -821,7 +907,12 @@ async function doMove(a, byHuman) {
   }
   await Promise.all(jobs);
   if (tok !== gameToken) return;
-  sfx.step();
+  const heavy = p.type === 'n';
+  landSquash(g, heavy);
+  fx.dust(new THREE.Vector3(to.x, 0.05, to.z), heavy ? 7 : 3);
+  if (heavy) shake(0.1);
+  sfx.land(heavy);
+  if (!replaying) streaks[p.color] = 0;
   if (!replaying) progress.onMove({ mine: byHuman, castle: !!a.castle, promo: !!a.promo });
   const next = R.applyRaw(st, a);
   if (a.promo) {
@@ -832,7 +923,13 @@ async function doMove(a, byHuman) {
     ng.position.set(to.x, 0, to.z);
     scene.add(ng);
     groups.set(np.id, ng);
-    fx.sparks(new THREE.Vector3(to.x, 0.6, to.z), 18, 0xfff2a0);
+    fx.sparks(new THREE.Vector3(to.x, 0.6, to.z), 26, 0xfff2a0);
+    fx.shockwave(new THREE.Vector3(to.x, 0, to.z), 1.6, 0xfff2a0, 0.6);
+    fx.impactFlash(new THREE.Vector3(to.x, 0.8, to.z), 0.8, 0xfff2a0);
+    landSquash(ng, true);
+    shake(0.2);
+    screenFlash('promo');
+    sfx.streak(2);
     status(`${COLOR_NAME[np.color]} pawn promoted to ${R.NAMES[np.type].toLowerCase()}!`, 'good');
   }
   const f = R.toWorld(a.from);
@@ -860,6 +957,9 @@ function turnTo(g, target, dur = 0.18) {
   return tween(dur, (k) => (g.rotation.y = a + d * ease(k)));
 }
 
+// How hard each gun kicks the camera when you fire it in first person.
+const SHOT_KICK = { p: 0.12, n: 0.15, b: 0.16, k: 0.18, q: 0.22, r: 0.26 };
+
 async function doShoot(a, aim, spreadMul, mine = false, opts = {}) {
   const tok = gameToken;
   busy = true;
@@ -886,6 +986,8 @@ async function doShoot(a, aim, spreadMul, mine = false, opts = {}) {
     tween(0.18, (k) => (gun.position.z = z0 + Math.sin(Math.PI * k) * 0.06));
   }
   fx.muzzleFlash(start);
+  fx.smoke(start, firstPerson ? 2 : 4);
+  shake(firstPerson ? (SHOT_KICK[shooter.type] || 0.15) : 0.05);
   sfx.gunshot(shooter.type);
   const target0 = res.hit != null ? st.board[res.hit] : null;
   const dist0 = Math.max(Math.abs(R.fileOf(a.to) - R.fileOf(a.from)), Math.abs(R.rankOf(a.to) - R.rankOf(a.from)));
@@ -924,12 +1026,22 @@ async function doShoot(a, aim, spreadMul, mine = false, opts = {}) {
     const victim = st.board[res.hit];
     if (victim.type === 'k' && st.mode === R.CLASSIC) {
       fx.sparks(end, 14);
+      fx.impactFlash(end, 0.3, 0xffffff);
+      shake(0.15);
+      if (!replaying) streaks[shooter.color] = 0;
       sfx.ricochet();
       status('Ricochet! Kings are bulletproof in Classic.', 'warn');
     } else {
       kill = res.hit;
       victimDesc = pieceLabel(victim);
       const vg = groups.get(victim.id);
+      killJuice(victim, shooter.color, end, mine);
+      // The winning shot plays in slow motion.
+      if (R.judge(R.applyRaw(st, a, res.hit))) {
+        slowMo(0.25, 1.1);
+        sfx.slowmo();
+        screenFlash('win');
+      }
       fx.shatter(vg, new THREE.Vector3(res.dir.x, 0, res.dir.z).normalize());
       scene.remove(vg);
       groups.delete(victim.id);
@@ -949,6 +1061,8 @@ async function doShoot(a, aim, spreadMul, mine = false, opts = {}) {
       fx.sparks(end, 6, 0xd9c49b);
     }
     sfx.thud();
+    if (!replaying) streaks[shooter.color] = 0;
+    shake(0.06);
     if (res.cover != null) {
       fx.sparks(end, 12, 0x9a6a3a);
       fx.dust(end, 5);
@@ -1032,6 +1146,7 @@ function afterCommit() {
   const k = R.findKing(st, st.turn);
   if (st.mode !== R.FOG && k >= 0 && R.attackedBy(st, k, R.other(st.turn))) {
     sfx.check();
+    if (!vsAI || st.turn === human) screenFlash('danger');
     if (st.mode === R.CLASSIC) status(`Check! ${COLOR_NAME[st.turn]} king is under siege.`, 'bad');
     else status(`${COLOR_NAME[st.turn]} king is in the line of fire!`, 'bad');
   }
@@ -1131,6 +1246,7 @@ async function fireOverwatch(from, to, tok, forced = null) {
   if (victim && !(victim.type === 'k' && st.mode === R.CLASSIC)) {
     kill = res.hit;
     const vg = groups.get(victim.id);
+    killJuice(victim, color, vg.position.clone().setY(0.5), vsAI ? color === human : true);
     fx.shatter(vg, new THREE.Vector3(res.dir.x, 0, res.dir.z).normalize());
     scene.remove(vg);
     groups.delete(victim.id);
@@ -1333,6 +1449,8 @@ function startGame(b = null) {
   sfx.unlock();
   gameToken++;
   tweens.length = 0;
+  streaks.w = streaks.b = 0;
+  juice.trauma = juice.stop = juice.slowT = 0;
   battle = b;
   if (b) {
     st = b.state ? R.clone(b.state) : R.fromPlacement(b.placement, b.mode);
@@ -1728,7 +1846,7 @@ for (const [id, key, pref] of [['vol-music', 'musicVol', 'gunmate-vol-music'], [
   });
 }
 $('vol-sfx').addEventListener('change', () => sfx.gunshot('p'));
-for (const [id, key, pref] of [['opt-cover', 'cover', 'gunmate-cover'], ['opt-hints', 'hints', 'gunmate-hints']]) {
+for (const [id, key, pref] of [['opt-cover', 'cover', 'gunmate-cover'], ['opt-hints', 'hints', 'gunmate-hints'], ['opt-shake', 'shake', 'gunmate-shake']]) {
   $(id).checked = settings[key];
   $(id).addEventListener('change', () => {
     settings[key] = $(id).checked;
@@ -1834,7 +1952,7 @@ let popStack = 0;
 function xpPop(amount, label) {
   if (screen !== 'game' && screen !== 'over') return;
   const el = document.createElement('div');
-  el.className = 'xp-pop';
+  el.className = `xp-pop${amount >= 100 ? ' huge' : amount >= 40 ? ' big' : ''}`;
   el.style.top = `${30 + popStack * 5}%`;
   el.innerHTML = `<b>+${amount} XP</b> ${label}`;
   document.body.appendChild(el);
@@ -3353,10 +3471,19 @@ function frame() {
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
   const time = clock.elapsedTime;
+  // Game time: frozen during hit-stop, slowed during slow motion. Camera look stays real-time.
+  let gdt = dt;
+  if (juice.stop > 0) {
+    juice.stop -= dt;
+    gdt = 0;
+  } else if (juice.slowT > 0) {
+    juice.slowT -= dt;
+    gdt = dt * juice.slow;
+  }
 
   for (let i = tweens.length - 1; i >= 0; i--) {
     const tw = tweens[i];
-    tw.t += dt;
+    tw.t += gdt;
     const k = Math.min(1, tw.t / tw.dur);
     tw.fn(k);
     if (k >= 1) {
@@ -3396,6 +3523,17 @@ function frame() {
     camera.position.copy(_pos);
     camera.quaternion.copy(_quat);
   }
+  if (juice.trauma > 0) {
+    // Smooth pseudo-noise from a few sines, so the shake rattles instead of jittering.
+    const s = juice.trauma * juice.trauma;
+    const n1 = Math.sin(time * 53.1) * 0.6 + Math.sin(time * 31.7 + 1.3) * 0.4;
+    const n2 = Math.sin(time * 47.9 + 2.1) * 0.6 + Math.sin(time * 27.3 + 0.4) * 0.4;
+    const n3 = Math.sin(time * 41.3 + 4.2);
+    camera.position.x += n1 * s * 0.09;
+    camera.position.y += n2 * s * 0.07;
+    camera.rotateZ(n3 * s * 0.045);
+    juice.trauma = Math.max(0, juice.trauma - dt * 1.6);
+  }
   for (const [id, g] of groups) g.visible = !(viewMode === 'pov' && id === povId && blend > 0.55) && !hiddenIds.has(id) && !g.userData.eggHidden;
 
   // Markers.
@@ -3407,7 +3545,7 @@ function frame() {
   moveRingMat.opacity = 0.4 + Math.sin(time * 4) * 0.15;
   ringMat.color.setHSL(0.01, 1, 0.5 + Math.sin(time * 6) * 0.1);
 
-  fx.update(dt);
+  fx.update(gdt);
   updateTitan(dt, time);
   updateStorm(dt);
   updateDisco(time);
