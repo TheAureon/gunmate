@@ -100,6 +100,7 @@
         <button class="menu-btn" id="btn-puzzles" data-icon="grid"><b>Puzzles</b><span>Library, Puzzle Rush, editor</span></button>
         <button class="menu-btn" id="btn-vs-ai" data-icon="target"><b>Play vs Computer</b><span>Four difficulty levels</span></button>
         <button class="menu-btn" id="btn-vs-local" data-icon="users"><b>Pass &amp; Play</b><span>Play a friend on this device, no internet needed</span></button>
+        <button class="menu-btn" id="btn-supply" data-icon="star"><b>Daily supply drop <span id="supply-dot" class="crate-badge hidden">!</span></b><span id="supply-sub-menu">Come back every day</span></button>
         <button class="menu-btn" id="btn-crates" data-icon="box"><b>Loot crates <span id="crate-badge" class="crate-badge hidden">0</span></b><span id="crates-sub">Win games and level up to earn crates</span></button>
         <button class="menu-btn" id="btn-shop" data-icon="bag"><b>Shop</b><span id="shop-menu-sub">Spend XP on skins</span></button>
         <button class="menu-btn" id="btn-badges" data-icon="medal"><b>Badges &amp; Stats</b><span id="badge-count">Achievements and your record</span></button>
@@ -204,6 +205,17 @@
         <div class="row-label">Recent drops</div>
         <div class="cr-log" id="cr-log"></div>
         <button class="secondary" id="btn-crates-close" data-icon="back">Back</button>
+      </div>
+    </div>
+
+    <!-- Daily supply drop -->
+    <div id="supply" class="overlay hidden">
+      <div class="panel supply-panel">
+        <h2>Daily supply drop</h2>
+        <p class="sub" id="supply-sub"></p>
+        <div class="supply-days" id="supply-days"></div>
+        <button class="primary" id="btn-claim-supply" data-icon="box">Claim</button>
+        <button class="secondary" id="btn-supply-close" data-icon="back">Back</button>
       </div>
     </div>
 
@@ -426,6 +438,7 @@
         <div id="over-xp">
           <div class="over-level"><span class="lvl" id="ov-level">1</span><div class="pf-main"><div class="pf-rank" id="ov-rank"></div><div class="xpbar"><div id="ov-bar"></div></div></div></div>
           <ul id="ov-lines"></ul>
+          <div id="ov-highlight" class="ov-highlight"></div>
           <div id="ov-total"></div>
           <div id="ov-badges"></div>
         </div>
@@ -436,6 +449,7 @@
           <button class="secondary" id="btn-replay" data-icon="play">Replay game</button>
           <button class="secondary" id="btn-bestshot" data-icon="target">Best shot</button>
         </div>
+        <button class="secondary" id="btn-share" data-icon="users">Share result</button>
         <button class="secondary" id="btn-over-look" data-icon="eye">Look at the board</button>
       </div>
     </div>

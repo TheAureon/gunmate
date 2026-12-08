@@ -89,6 +89,28 @@ export const BADGES = [
   { id: 'veteran', icon: '🎖️', name: 'Veteran', desc: 'Finish 10 games.', progress: (s) => [s.games, 10] },
   { id: 'centurion', icon: '💯', name: 'Centurion', desc: 'Get 100 kills in total.', progress: (s) => [s.kills, 100] },
   { id: 'marksman', icon: '🔫', name: 'Trigger Happy', desc: 'Fire 250 shots in total.', progress: (s) => [s.shots, 250] },
+  { id: 'double-kill', icon: '✌️', name: 'Double Kill', desc: 'Kill on two of your turns in a row.' },
+  { id: 'rampage', icon: '🌪️', name: 'Rampage', desc: 'Kill on four of your turns in a row.', progress: (s) => [s.bestKillStreak, 4] },
+  { id: 'godlike', icon: '⚡', name: 'Godlike', desc: 'Kill on six of your turns in a row.', progress: (s) => [s.bestKillStreak, 6] },
+  { id: 'close-call', icon: '😮‍💨', name: 'Close Call', desc: 'Have 10 bullets whizz past by a whisker.', progress: (s) => [s.nearMisses, 10] },
+  { id: 'loyal', icon: '📅', name: 'Reporting for Duty', desc: 'Claim all 7 days of the daily supply drop.' },
+];
+
+// Kill streaks: kills on consecutive turns of yours pay a bonus on top of the kill.
+export const STREAK_XP = (n) => (n >= 4 ? 50 : n === 3 ? 30 : n === 2 ? 15 : 0);
+export const STREAK_NAMES = ['', '', 'Double kill', 'Triple kill', 'Rampage', 'Unstoppable', 'Godlike'];
+export const streakName = (n) => STREAK_NAMES[Math.min(n, STREAK_NAMES.length - 1)];
+
+// Daily supply drop: come back on consecutive days to climb a 7-day ladder. Miss a day and it
+// starts again at day 1; finish day 7 and it loops.
+export const LOGIN_REWARDS = [
+  { xp: 50 },
+  { xp: 75 },
+  { crates: 1 },
+  { xp: 100 },
+  { crates: 1 },
+  { xp: 150 },
+  { crates: 3, xp: 200 },
 ];
 const BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 
@@ -112,10 +134,11 @@ function blank() {
     lib: {}, // library puzzle id -> { stars, fails }
     wpuzzle: '', // week of the last puzzle-of-the-week reward
     rush: { best: 0, runs: 0 },
+    login: { last: '', day: 0, weeks: 0 }, // daily supply drop: last claim date, ladder day (1-7), full weeks
     crates: { count: 0, opened: 0, pity: 0, log: [] }, // loot crates: unopened, opened, crates since a rare, recent drops
     title: '', // equipped title id
     badges: {}, // id -> unlock timestamp
-    stats: { games: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, shots: 0, hits: 0, bestStreak: 0, streak: 0, contracts: 0 },
+    stats: { games: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, shots: 0, hits: 0, bestStreak: 0, streak: 0, contracts: 0, bestKillStreak: 0, nearMisses: 0 },
   };
 }
 
@@ -139,6 +162,7 @@ export function load() {
       titles: p.titles || {},
       lib: p.lib || {},
       rush: { ...b.rush, ...(p.rush || {}) },
+      login: { ...b.login, ...(p.login || {}) },
       crates: { ...b.crates, ...(p.crates || {}) },
       equipped: { ...DEFAULT_EQUIPPED, ...(p.equipped || {}) },
     };
@@ -449,6 +473,33 @@ export class Progress {
     return { stars: got, newStars, best: c.stars[b.id] || 0, reward };
   }
 
+  // --- Daily supply drop -----------------------------------------------------------------
+
+  // Which ladder day today's claim would be, and whether it's still unclaimed.
+  loginStatus(now = new Date()) {
+    const L = this.p.login;
+    const today = dayKey(now);
+    if (L.last === today) return { ready: false, day: L.day };
+    const continues = L.last === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    return { ready: true, day: continues ? (L.day % 7) + 1 : 1, broke: !!L.last && !continues && L.day > 1 };
+  }
+  claimLogin(now = new Date()) {
+    const st = this.loginStatus(now);
+    if (!st.ready) return null;
+    const L = this.p.login;
+    L.last = dayKey(now);
+    L.day = st.day;
+    const r = LOGIN_REWARDS[st.day - 1];
+    if (r.xp) this.addXp(r.xp, `Daily supply drop (day ${st.day})`);
+    if (r.crates) this.grantCrates(r.crates, `Daily supply drop (day ${st.day})`);
+    if (st.day === 7) {
+      L.weeks++;
+      this.unlock('loyal');
+    }
+    this.save();
+    return { day: st.day, ...r };
+  }
+
   // --- Loot crates ------------------------------------------------------------------------
   // Earned by playing (never bought). Each crate rolls a rarity, then a reward of that rarity;
   // ten crates in a row without a rare or better guarantees one (the pity timer).
@@ -515,7 +566,7 @@ export class Progress {
   }
 
   // `mine`: the shot was fired by a human player (always true in Pass & Play).
-  onShot({ mine, shooterType, intended, victim, victimSq, friendly, ricochet, distance, chance, windy }) {
+  onShot({ mine, shooterColor = 'x', shooterType, intended, victim, victimSq, friendly, ricochet, distance, chance, windy }) {
     const g = this.game;
     if (!g) return;
     if (!mine) {
@@ -530,6 +581,9 @@ export class Progress {
     this.p.stats.shots++;
     const killed = victim && !ricochet;
     if (ricochet) this.unlock('ricochet');
+    // Kill streaks are kept per side, so Pass & Play players don't share one.
+    g.streaks = g.streaks || {};
+    if (!killed || friendly) g.streaks[shooterColor] = 0;
     if (!killed) {
       g.missStreak++;
       if (g.missStreak >= 4) this.unlock('stormtrooper');
@@ -560,8 +614,14 @@ export class Progress {
       this.addXp(30 * after, `Mastery ${'I II III IV V'.split(' ')[after - 1]}`);
       if (after === 5) this.unlock('master');
     }
+    // Kill streak: kills on consecutive turns of yours.
+    const ks = (g.streaks[shooterColor] = (g.streaks[shooterColor] || 0) + 1);
+    g.bestKillStreak = Math.max(g.bestKillStreak || 0, ks);
+    this.p.stats.bestKillStreak = Math.max(this.p.stats.bestKillStreak, ks);
+    if (ks >= 2) this.unlock('double-kill');
     this.addXp(KILL_XP[victim.type], `Killed ${victim.type === 'k' ? 'the king' : 'a ' + { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' }[victim.type]}`);
     if (distance >= 3) this.addXp(5, 'Long-range hit');
+    if (ks >= 2) this.addXp(STREAK_XP(ks), `${streakName(ks)} streak`);
     this.unlock('first-blood');
     if (shooterType === 'p') this.unlock('pawn-power');
     if (shooterType === 'k') this.unlock('revolver');
@@ -575,16 +635,24 @@ export class Progress {
     this.save();
   }
 
-  onMove({ mine, castle, promo }) {
+  onMove({ mine, color = 'x', castle, promo }) {
     const g = this.game;
     if (!g || !mine) return;
     g.myTurns++;
+    if (g.streaks) g.streaks[color] = 0;
     if (castle) this.unlock('castle');
     if (promo) {
       this.unlock('promotion');
       this.addXp(10, 'Promotion');
     }
     this.bumpContracts('move', { castle, promo });
+    this.save();
+  }
+
+  // A bullet passed within a whisker of a piece (yours or theirs) without hitting it.
+  onNearMiss() {
+    this.p.stats.nearMisses++;
+    this.checkCounters();
     this.save();
   }
 

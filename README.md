@@ -86,10 +86,25 @@ badge is worth another 50 XP.
 
 Levels need 100, 300, 600, 1000… XP in total, and every two levels give a new rank, from Private up
 to Grandmaster. Your level, XP bar and badge count are on the main menu; **Badges & Stats** shows all
-47 badges plus 3 secret ones (locked ones say how to get them, counters show progress) plus your record: games, wins,
+52 badges plus 3 secret ones (locked ones say how to get them, counters show progress) plus your record: games, wins,
 kills, accuracy and best win streak. The game-over screen lists what you earned that game.
 
 Progress is saved in the browser on this device. Settings has a reset button.
+
+**Kill streaks:** kills on consecutive turns of yours pay a bonus on top of the kill (+15 for a double,
++30 for a triple, +50 from four on) and count towards the Double Kill, Rampage and Godlike badges. A move,
+a miss or friendly fire ends the streak. The game-over screen shows your kills, accuracy and best streak,
+and **Share result** sends a one-line brag (or copies it).
+
+**Near misses:** a bullet that passes within a whisker of its target says so ("So close!", or "Phew!" when
+it was aimed at you), with a whizz. Ten of them earn Close Call.
+
+## Daily supply drop
+
+Main menu → **Daily supply drop** (it also pops up on your first visit of the day). Claim once a day to
+climb a 7-day ladder: 50 XP, 75 XP, a loot crate, 100 XP, a crate, 150 XP, then **3 crates + 200 XP** on
+day 7 (plus the Reporting for Duty badge). Miss a day and the ladder starts again at day 1; after day 7 it
+loops.
 
 ## Campaign
 

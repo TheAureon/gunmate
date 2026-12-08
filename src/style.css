@@ -1219,3 +1219,21 @@ h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spac
 @media (prefers-reduced-motion: reduce) {
   .streak, .hitmark { animation-duration: 0.01s; animation-iteration-count: 1; }
 }
+
+/* --- Daily supply drop --- */
+.supply-panel { width: min(520px, 100%); text-align: center; }
+.supply-days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 14px; }
+.sd { position: relative; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); display: grid; gap: 4px; }
+.sd small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.sd b { font-size: 14px; }
+.sd.big { grid-column: span 4; background: linear-gradient(120deg, rgba(232, 185, 74, 0.18), rgba(255, 255, 255, 0.03)); }
+.sd.big b { font-size: 18px; }
+.sd.got { opacity: 0.55; }
+.sd.got i { position: absolute; top: 6px; right: 8px; font-style: normal; color: var(--green); font-weight: 900; }
+.sd.today { border-color: var(--gold); box-shadow: 0 0 18px rgba(232, 185, 74, 0.35); animation: pulse 1.6s infinite; }
+.sd.pop { animation: card-pop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); opacity: 1; }
+
+/* --- Game over highlights --- */
+.ov-highlight { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0 4px; }
+.ov-highlight:empty { display: none; }
+.ov-highlight span { padding: 4px 10px; border-radius: 99px; background: rgba(232, 185, 74, 0.12); border: 1px solid rgba(232, 185, 74, 0.35); font-size: 13px; font-weight: 700; }

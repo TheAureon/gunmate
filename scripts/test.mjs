@@ -307,3 +307,39 @@ for (const mode of [R.CLASSIC, R.MERCIZERO]) {
   const pz = new P.Progress(() => {});
   ok(pz.endGame({ winner: 'w', reason: 'target down' }) === null && pz.p.crates.count === 0, 'practice puzzles earn no crates');
 }
+
+// Retention: kill streaks, daily supply drop, near misses
+{
+  const P = await import('../src/progress.js');
+  const pr = new P.Progress(() => {});
+  pr.beginGame({ vsAI: true, human: 'w', difficulty: 'normal', mode: R.MERCIZERO });
+  const kill = (c = 'w') => pr.onShot({ mine: true, shooterColor: c, shooterType: 'r', intended: 1, victim: { type: 'p', color: 'b' }, victimSq: 1, distance: 1, chance: 1 });
+  kill(); kill(); kill(); kill();
+  ok(pr.p.badges['double-kill'] && pr.p.badges.rampage && !pr.p.badges.godlike && pr.p.stats.bestKillStreak === 4, 'four kills in a row -> Double Kill + Rampage');
+  ok(pr.game.xp.some((l) => l.label === 'Rampage streak' && l.amount === 50) && pr.game.xp.some((l) => l.label === 'Double kill streak' && l.amount === 15), 'streak XP bonuses paid');
+  pr.onMove({ mine: true, color: 'w' });
+  const n0 = pr.game.xp.length;
+  kill();
+  ok(!pr.game.xp.slice(n0).some((l) => /streak/.test(l.label)), 'a move breaks the streak');
+  // Pass & Play: alternating players don't share a streak
+  const pp = new P.Progress(() => {});
+  pp.beginGame({ vsAI: false, human: 'w', difficulty: 'local', mode: R.MERCIZERO });
+  for (const c of ['w', 'b', 'w', 'b']) pp.onShot({ mine: true, shooterColor: c, shooterType: 'p', intended: 1, victim: { type: 'p', color: c === 'w' ? 'b' : 'w' }, victimSq: 1, distance: 1, chance: 1 });
+  ok(pp.p.stats.bestKillStreak === 2, 'Pass & Play streaks are per player');
+  // Daily supply drop ladder
+  const L = new P.Progress(() => {});
+  const day = (n) => new Date(2026, 0, n, 12);
+  ok(L.loginStatus(day(1)).ready && L.loginStatus(day(1)).day === 1, 'first visit: day 1 ready');
+  ok(L.claimLogin(day(1)).xp === 50 && L.claimLogin(day(1)) === null, 'claim once per day');
+  for (let d = 2; d <= 6; d++) L.claimLogin(day(d));
+  const c0 = L.p.crates.count;
+  const r7 = L.claimLogin(day(7));
+  ok(r7.day === 7 && r7.crates === 3 && L.p.crates.count - c0 >= 3 && L.p.badges.loyal && L.p.login.weeks === 1, 'day 7 jackpot: 3 crates + badge');
+  ok(L.loginStatus(day(8)).day === 1, 'ladder loops after day 7');
+  L.claimLogin(day(8)); L.claimLogin(day(9));
+  ok(L.loginStatus(day(11)).day === 1 && L.loginStatus(day(11)).broke, 'missing a day restarts the ladder');
+  ok(L.loginStatus(new Date(2026, 1, 1, 9)).day === 1 && (() => { const m = new P.Progress(() => {}); m.claimLogin(new Date(2026, 0, 31, 23)); return m.loginStatus(new Date(2026, 1, 1, 1)).day === 2; })(), 'streak crosses month boundaries');
+  const nm = new P.Progress(() => {});
+  for (let i = 0; i < 10; i++) nm.onNearMiss();
+  ok(nm.p.badges['close-call'], '10 near misses -> Close Call');
+}
