@@ -144,3 +144,44 @@ export function stomp() {
   tone(t, 0.5, 90, 28, { gain: 0.9 });
   noise(t, 0.4, { freq: 300, gain: 0.7 });
 }
+
+// --- Juice: kill confirms, streak stings, landings -------------------------------------------
+
+// A bright "confirmed" ping after a kill. Heavier pieces add a low boom; streaks pitch it up.
+const KILL_WEIGHT = { p: 0, n: 1, b: 1, r: 2, q: 3, k: 4 };
+export function killConfirm(type, streak = 1) {
+  if (!ensure() || muted) return;
+  const t = ctx.currentTime + 0.02;
+  const w = KILL_WEIGHT[type] ?? 0;
+  const lift = 2 ** (Math.min(streak - 1, 5) / 12 * 2); // a whole tone higher per streak step
+  tone(t, 0.09, 1320 * lift, 1300 * lift, { type: 'triangle', gain: 0.22 });
+  tone(t + 0.07, 0.22, 1980 * lift, 1960 * lift, { type: 'triangle', gain: 0.18 });
+  if (w >= 1) tone(t, 0.35 + w * 0.12, 120 - w * 12, 32, { gain: 0.5 + w * 0.12 });
+  if (w >= 3) noise(t, 0.6, { freq: 220, gain: 0.5 });
+}
+
+// Rising arpeggio for kill streaks (2 = double, 3 = triple, ...).
+export function streak(n) {
+  if (!ensure() || muted) return;
+  const t = ctx.currentTime + 0.12;
+  const base = [523, 659, 784, 1046, 1318, 1568];
+  const count = Math.min(n + 1, base.length);
+  for (let i = 0; i < count; i++) tone(t + i * 0.06, 0.22, base[i], base[i], { type: 'square', gain: 0.07 });
+  tone(t + count * 0.06, 0.5, base[count - 1] * 2, base[count - 1] * 2, { type: 'triangle', gain: 0.14 });
+}
+
+// A soft wooden thump when a piece lands. Knights land harder.
+export function land(heavy = false) {
+  if (!ensure() || muted) return;
+  const t = ctx.currentTime;
+  tone(t, heavy ? 0.18 : 0.1, heavy ? 150 : 210, 70, { gain: heavy ? 0.55 : 0.3 });
+  noise(t, heavy ? 0.12 : 0.06, { freq: 900, gain: heavy ? 0.35 : 0.2 });
+}
+
+// Slow-motion whoosh for the winning shot.
+export function slowmo() {
+  if (!ensure() || muted) return;
+  const t = ctx.currentTime;
+  tone(t, 0.9, 380, 90, { type: 'sawtooth', gain: 0.08 });
+  noise(t, 0.9, { freq: 600, type: 'bandpass', q: 2, gain: 0.35, attack: 0.2 });
+}

@@ -62,7 +62,9 @@ Play a friend on one computer or phone: take your turn, then hand the device ove
 
 Title screen → main menu (Play vs Computer, Pass & Play, How to Play, Settings) → game setup (mode,
 difficulty, your side). <kbd>Esc</kbd> pauses (resume, restart, settings, quit). Settings: music and
-effects volume, look sensitivity, field-of-fire tint, control hints. Choices are remembered.
+effects volume, look sensitivity, field-of-fire tint, control hints, screen shake and flashes (off by default if your system asks for reduced motion). Choices are remembered.
+
+Kills land with weight: a short hit-stop, screen shake and a flash of light scaled to the piece, a hit marker and a "confirmed" ping. Kills on consecutive turns announce a streak (Double Kill, Triple Kill, Rampage...), and the game-winning shot plays in slow motion.
 
 Every level shoots exactly; they differ in how well they think:
 

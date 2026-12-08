@@ -17,6 +17,46 @@ export class Fx {
     this.dustMat = new THREE.MeshStandardMaterial({ color: 0xcdbb98, flatShading: true, transparent: true, opacity: 0.8 });
     this.flashGeo = new THREE.IcosahedronGeometry(0.07, 0);
     this.flashMat = new THREE.MeshBasicMaterial({ color: 0xffe080, transparent: true });
+    // Juice: a second light that pops where a bullet lands, flat shockwave rings and gun smoke.
+    this.impact = new THREE.PointLight(0xffa040, 0, 5, 2);
+    scene.add(this.impact);
+    this.impactT = 0;
+    this.ringGeo = new THREE.RingGeometry(0.82, 1, 28);
+    this.ringGeo.rotateX(-Math.PI / 2);
+    this.smokeMat = new THREE.MeshStandardMaterial({ color: 0x8a8580, flatShading: true, transparent: true, opacity: 0.55, depthWrite: false });
+  }
+
+  // A burst of light where a bullet lands. Bigger for bigger kills.
+  impactFlash(pos, power = 1, color = 0xffa040) {
+    this.impact.position.copy(pos);
+    this.impact.color.setHex(color);
+    this.impactBase = 5 + power * 6;
+    this.impact.intensity = this.impactBase;
+    this.impact.distance = 3 + power * 2.5;
+    this.impactT = 0.12 + power * 0.06;
+    this.impactMax = this.impactT;
+  }
+
+  // A flat ring that races outward across the board from `pos`.
+  shockwave(pos, radius = 1.2, color = 0xffd070, life = 0.4) {
+    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.set(pos.x, BOARD_Y + 0.03, pos.z);
+    m.scale.setScalar(0.05);
+    this.scene.add(m);
+    this.items.push({ kind: 'ring', mesh: m, life, max: life, radius });
+  }
+
+  // Lingering gun smoke drifting up from the muzzle.
+  smoke(pos, count = 4) {
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(SHARD_GEOS[2], this.smokeMat.clone());
+      m.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06));
+      m.scale.setScalar(0.3 + Math.random() * 0.3);
+      const v = new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.25 + Math.random() * 0.3, (Math.random() - 0.5) * 0.25);
+      this.scene.add(m);
+      const life = 0.9 + Math.random() * 0.6;
+      this.items.push({ kind: 'puff', mesh: m, v, life, max: life, grow: 2.2, alpha: 0.55 });
+    }
   }
 
   muzzleFlash(pos) {
@@ -105,6 +145,10 @@ export class Fx {
       this.flashT -= dt;
       if (this.flashT <= 0) this.flash.intensity = 0;
     }
+    if (this.impactT > 0) {
+      this.impactT -= dt;
+      this.impact.intensity = this.impactT > 0 ? this.impactBase * (this.impactT / this.impactMax) ** 2 : 0;
+    }
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       const m = it.mesh;
@@ -133,8 +177,14 @@ export class Fx {
         it.life -= dt;
         m.position.addScaledVector(it.v, dt);
         it.v.multiplyScalar(1 - dt * 2);
-        m.scale.multiplyScalar(1 + dt * 1.5);
-        m.material.opacity = 0.8 * (it.life / it.max);
+        m.scale.multiplyScalar(1 + dt * (it.grow || 1.5));
+        m.material.opacity = (it.alpha || 0.8) * (it.life / it.max);
+        dead = it.life <= 0;
+      } else if (it.kind === 'ring') {
+        it.life -= dt;
+        const k = 1 - Math.max(0, it.life) / it.max;
+        m.scale.setScalar(0.05 + (1 - (1 - k) ** 3) * it.radius);
+        m.material.opacity = 0.9 * (1 - k);
         dead = it.life <= 0;
       } else if (it.kind === 'bit') {
         it.life -= dt;
