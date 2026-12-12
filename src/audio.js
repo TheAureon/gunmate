@@ -185,3 +185,11 @@ export function slowmo() {
   tone(t, 0.9, 380, 90, { type: 'sawtooth', gain: 0.08 });
   noise(t, 0.9, { freq: 600, type: 'bandpass', q: 2, gain: 0.35, attack: 0.2 });
 }
+
+// A bullet whizzing past: a quick falling whistle with a hiss.
+export function whizz() {
+  if (!ensure() || muted) return;
+  const t = ctx.currentTime;
+  tone(t, 0.32, 2400, 700, { type: 'sine', gain: 0.18 });
+  noise(t, 0.25, { freq: 4000, type: 'bandpass', q: 3, gain: 0.3 });
+}

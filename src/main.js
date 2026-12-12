@@ -13,7 +13,7 @@ import { Minimap } from './minimap.js';
 import { icon, pieceIcon, hydrateIcons } from './icons.js';
 import {
   Progress, BADGES, BADGE_XP, CONTRACTS, TITLES, PERKS, PRESTIGE_LEVEL, MASTERY_TIERS, MASTERY_REWARDS,
-  masteryTier, dayKey, xpForLevel, levelOf, rankOf, DROP_TABLE, PITY,
+  masteryTier, dayKey, xpForLevel, levelOf, rankOf, DROP_TABLE, PITY, LOGIN_REWARDS,
 } from './progress.js';
 import { puzzleBattle, weeklyBattle, gauntletBattle, puzzleFor, weeklyFor, weekKey, GAUNTLET, GAUNTLET_XP, PUZZLE_XP, WEEKLY_XP } from './challenges.js';
 import { TRACKS } from './music.js';
@@ -913,7 +913,7 @@ async function doMove(a, byHuman) {
   if (heavy) shake(0.1);
   sfx.land(heavy);
   if (!replaying) streaks[p.color] = 0;
-  if (!replaying) progress.onMove({ mine: byHuman, castle: !!a.castle, promo: !!a.promo });
+  if (!replaying) progress.onMove({ mine: byHuman, color: p.color, castle: !!a.castle, promo: !!a.promo });
   const next = R.applyRaw(st, a);
   if (a.promo) {
     // Swap the mesh for the promoted piece.
@@ -955,6 +955,18 @@ function turnTo(g, target, dur = 0.18) {
   let d = target - a;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   return tween(dur, (k) => (g.rotation.y = a + d * ease(k)));
+}
+
+// Did a missed bullet pass within a whisker of the piece it was aimed at?
+function nearMiss(start, end, sq) {
+  const p = st.board[sq];
+  if (!p) return false;
+  const w = R.toWorld(sq);
+  const c = new THREE.Vector3(w.x, R.DIMS[p.type].h * 0.55, w.z);
+  const seg = end.clone().sub(start);
+  const k = Math.max(0, Math.min(1, c.clone().sub(start).dot(seg) / seg.lengthSq()));
+  const d = start.clone().addScaledVector(seg, k).distanceTo(c);
+  return d < 0.55;
 }
 
 // How hard each gun kicks the camera when you fire it in first person.
@@ -1012,6 +1024,7 @@ async function doShoot(a, aim, spreadMul, mine = false, opts = {}) {
   }
   if (!replaying) progress.onShot({
     mine,
+    shooterColor: shooter.color,
     shooterType: shooter.type,
     intended: a.to,
     victim: hitPiece,
@@ -1063,11 +1076,21 @@ async function doShoot(a, aim, spreadMul, mine = false, opts = {}) {
     sfx.thud();
     if (!replaying) streaks[shooter.color] = 0;
     shake(0.06);
-    if (res.cover != null) {
+    const near = res.cover == null && nearMiss(start, end, a.to);
+    if (near) {
+      sfx.whizz();
+      shake(0.12);
+      const victimSide = st.board[a.to].color;
+      const humanInvolved = mine || (vsAI && victimSide === human);
+      if (!replaying && humanInvolved) progress.onNearMiss();
+    }
+    if (near && mine) status(`So close! Missed the ${R.NAMES[st.board[a.to].type].toLowerCase()} by a whisker.`, 'warn');
+    else if (near && vsAI && st.board[a.to].color === human) status(`Phew! That bullet whizzed right past your ${R.NAMES[st.board[a.to].type].toLowerCase()}.`, 'warn');
+    else if (res.cover != null) {
       fx.sparks(end, 12, 0x9a6a3a);
       fx.dust(end, 5);
       status('Blocked! The crate stopped the bullet.', 'warn');
-    } else status(res.ground ? 'Missed! The bullet hit the floor.' : 'Missed! The bullet flew past.', 'warn');
+    } else if (!near) status(res.ground ? 'Missed! The bullet hit the floor.' : 'Missed! The bullet flew past.', 'warn');
   }
   if (killcam) {
     await wait(650);
@@ -1692,7 +1715,10 @@ function showScreen(name) {
     $('pause-info').textContent = `${battle ? `${battle.kind ? '' : 'Campaign: '}${battle.name} · ` : ''}${MODE_LABEL[st.mode]} · ${who} · turn ${Math.floor(st.ply / 2) + 1}`;
     renderContracts($('pause-contracts'), true);
   }
-  if (name === 'main-menu') renderProfile();
+  if (name === 'main-menu') {
+    renderProfile();
+    maybeShowSupply();
+  }
   updateMood();
 }
 function closeOverlay(id) {
@@ -1988,6 +2014,9 @@ function renderProfile() {
   $('crate-badge').textContent = nc;
   $('crate-badge').classList.toggle('hidden', !nc);
   $('campaign-sub').textContent = `12 battles · ${progress.campaignStars}/36 stars`;
+  const ls = progress.loginStatus();
+  $('supply-sub-menu').textContent = ls.ready ? `Day ${ls.day} of 7 ready to claim!` : `Day ${progress.p.login.day} of 7 claimed · back tomorrow`;
+  $('supply-dot').classList.toggle('hidden', !ls.ready);
   renderContractsPanel();
 }
 
@@ -2022,9 +2051,33 @@ function renderBadges() {
   }).join('');
 }
 
+let lastShare = null;
+async function shareResult() {
+  if (!lastShare) return;
+  const where = vsAI ? `vs ${aiName} (${MODE_LABEL[st.mode]})` : `Pass & Play (${MODE_LABEL[st.mode]})`;
+  const text = `Gunmate: ${lastShare.title} ${where}${lastShare.hl.length ? '\n' + lastShare.hl.join(' · ') : ''}\n+${lastShare.gained} XP. Chess, but every piece is armed.`;
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else {
+      await navigator.clipboard.writeText(text);
+      status('Result copied. Paste it anywhere to brag.', 'good');
+    }
+  } catch {
+    /* share cancelled or clipboard blocked */
+  }
+}
+$('btn-share').addEventListener('click', () => {
+  sfx.click();
+  shareResult();
+});
+
 function renderSummary(sum) {
   $('over-xp').classList.toggle('hidden', !sum);
-  if (!sum) return;
+  $('btn-share').classList.toggle('hidden', !sum);
+  if (!sum) {
+    lastShare = null;
+    return;
+  }
   // Merge repeated lines ("Killed a pawn ×3").
   const lines = [];
   for (const l of sum.xp) {
@@ -2039,6 +2092,14 @@ function renderSummary(sum) {
     '<li><span>No XP this game</span><b>+0</b></li>';
   const gained = sum.endXp - sum.startXp;
   $('ov-total').textContent = `+${gained} XP` + (sum.endLevel > sum.startLevel ? ` · Level up! ${sum.startLevel} → ${sum.endLevel}` : '') + (sum.crates ? ` · 📦 +${sum.crates} crate${sum.crates > 1 ? 's' : ''}` : '');
+  const acc = sum.shots ? Math.round((sum.hits / sum.shots) * 100) : null;
+  const hl = [
+    sum.hits ? `🔫 ${sum.hits} kill${sum.hits > 1 ? 's' : ''}` : '',
+    acc != null ? `🎯 ${acc}% accuracy` : '',
+    sum.bestKillStreak >= 2 ? `🔥 best streak ${sum.bestKillStreak}` : '',
+  ].filter(Boolean);
+  $('ov-highlight').innerHTML = hl.map((x) => `<span>${x}</span>`).join('');
+  lastShare = { title: $('over-title').textContent, hl, gained: sum.endXp - sum.startXp };
   $('ov-badges').innerHTML = sum.badges
     .map((id) => {
       const b = BADGES.find((x) => x.id === id);
@@ -3381,6 +3442,50 @@ $('egg-act2').addEventListener('click', titanDance);
 const RARITY_LABEL = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', legendary: 'Legendary' };
 let crateBusy = false;
 let lastDrop = null;
+
+// --- Daily supply drop ------------------------------------------------------------------------
+
+let supplyShownFor = '';
+function renderSupply(claimedDay = 0) {
+  const ls = progress.loginStatus();
+  const cur = ls.ready ? ls.day : progress.p.login.day;
+  $('supply-days').innerHTML = LOGIN_REWARDS.map((r, i) => {
+    const d = i + 1;
+    const state = d < cur || (!ls.ready && d === cur) ? 'got' : d === cur ? 'today' : 'later';
+    const what = [r.crates ? `📦${r.crates > 1 ? '×' + r.crates : ''}` : '', r.xp ? `${r.xp} XP` : ''].filter(Boolean).join(' + ');
+    return `<div class="sd ${state}${d === 7 ? ' big' : ''}${d === claimedDay ? ' pop' : ''}"><small>Day ${d}</small><b>${what}</b>${state === 'got' ? '<i>✓</i>' : ''}</div>`;
+  }).join('');
+  $('supply-sub').textContent = ls.ready
+    ? ls.broke ? 'You missed a day, so the ladder starts again. Come back every day to reach the day 7 jackpot.' : `Day ${ls.day} of 7 is ready. Come back tomorrow for day ${(ls.day % 7) + 1}.`
+    : `Claimed day ${cur}. Next drop at midnight: day ${(cur % 7) + 1}.`;
+  $('btn-claim-supply').disabled = !ls.ready;
+  $('btn-claim-supply').lastChild.textContent = ls.ready ? `Claim day ${ls.day}` : 'Come back tomorrow';
+}
+function openSupply() {
+  renderSupply();
+  $('supply').classList.remove('hidden');
+}
+function maybeShowSupply() {
+  const today = dayKey();
+  if (supplyShownFor === today || !progress.loginStatus().ready) return;
+  supplyShownFor = today;
+  setTimeout(() => screen === 'main-menu' && openSupply(), 350);
+}
+$('btn-supply').addEventListener('click', () => {
+  sfx.click();
+  openSupply();
+});
+$('btn-claim-supply').addEventListener('click', () => {
+  const r = progress.claimLogin();
+  if (!r) return;
+  sfx.fanfare(true);
+  renderSupply(r.day);
+  renderProfile();
+});
+$('btn-supply-close').addEventListener('click', () => {
+  closeOverlay('supply');
+  renderProfile();
+});
 
 function renderCrates() {
   const c = progress.p.crates;
