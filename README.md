@@ -45,6 +45,11 @@ or host it anywhere, such as GitHub Pages.
 
 You start in your king's POV, with the full board in the corner.
 
+**On a phone or tablet:** tap a piece or square, drag to look, pinch to zoom, and use the ‹ › buttons
+(bottom left) to cycle pieces. The 🗺️, ⌖ and ⏸ buttons cover overview, sniper scope and pause; in the
+scope, tap to fire and hold **Hold to steady** instead of Shift. Portrait and landscape both work. Add it
+to your home screen to play full screen.
+
 ## Pass & Play (local multiplayer, no internet)
 
 Play a friend on one computer or phone: take your turn, then hand the device over.

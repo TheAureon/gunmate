@@ -41,8 +41,10 @@ const POV_PITCH = -0.16;
 
 // --- Renderer, scene, cameras ----------------------------------------------------------------
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Phones and tablets: touch-first controls and a lighter render load.
+const TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -59,6 +61,7 @@ camera.position.set(0, 9, 10);
 camera.lookAt(0, 0, 0);
 const world = buildWorld(scene);
 const { tiles } = world;
+if (TOUCH) world.sun.shadow.mapSize.set(1024, 1024);
 // Reflections for metallic skins (chrome, gold): a small studio environment.
 setEnvMap(new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
 const fx = new Fx(scene);
@@ -1568,17 +1571,44 @@ function startGame(b = null) {
 
 let down = null;
 let dragging = false;
+// Touch points on the canvas, for two-finger pinch zoom.
+const touchPts = new Map();
+let pinch = null;
+function pinchDist() {
+  const [a, b] = [...touchPts.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+}
 canvas.addEventListener('pointerdown', (e) => {
   sfx.unlock();
   if (e.button === 2) {
     setScope(!scoped);
     return;
   }
+  canvas.setPointerCapture(e.pointerId);
+  if (e.pointerType !== 'mouse') {
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPts.size === 2) {
+      // A second finger turns the gesture into a pinch: no tap, no look.
+      pinch = { d: pinchDist() };
+      down = null;
+      dragging = false;
+      return;
+    }
+    if (touchPts.size > 2 || pinch) return;
+  }
   down = { x: e.clientX, y: e.clientY, id: e.pointerId };
   dragging = false;
-  canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (touchPts.has(e.pointerId)) {
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touchPts.size >= 2) {
+      const d = pinchDist();
+      zoomBy(pinch.d / d);
+      pinch.d = d;
+      return;
+    }
+  }
   if (down && down.id === e.pointerId) {
     const dx = e.clientX - down.x;
     const dy = e.clientY - down.y;
@@ -1602,7 +1632,12 @@ function setHoverFrom3D(x, y) {
   updateHover();
   drawMap();
 }
+function endTouch(e) {
+  touchPts.delete(e.pointerId);
+  if (pinch && touchPts.size === 0) pinch = null;
+}
 canvas.addEventListener('pointerup', (e) => {
+  endTouch(e);
   if (!down || down.id !== e.pointerId) return;
   const wasDrag = dragging;
   down = null;
@@ -1622,7 +1657,8 @@ canvas.addEventListener('pointerleave', () => {
     updateHover();
   }
 });
-canvas.addEventListener('pointercancel', () => {
+canvas.addEventListener('pointercancel', (e) => {
+  endTouch(e);
   down = null;
   dragging = false;
 });
@@ -1647,6 +1683,11 @@ canvas.addEventListener(
   },
   { passive: false },
 );
+// Pinch: ratio > 1 when the fingers close (zoom out), < 1 when they spread (zoom in).
+function zoomBy(ratio) {
+  if (viewMode === 'pov') fov = Math.max(22, Math.min(80, fov * ratio));
+  else ovDist = Math.max(6, Math.min(22, ovDist * ratio));
+}
 
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
@@ -1827,7 +1868,24 @@ function leaveTitle() {
   showScreen('main-menu');
 }
 $('title').addEventListener('click', leaveTitle);
-if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) $('press').textContent = 'Tap to start';
+if (TOUCH) {
+  $('press').textContent = 'Tap to start';
+  document.documentElement.classList.add('touch');
+  $('hint').innerHTML =
+    '<span><kbd>Drag</kbd>look</span><span><kbd>Tap</kbd>piece or square</span><span><kbd class="k-red">●</kbd>shoot</span>' +
+    '<span><kbd>Pinch</kbd>zoom</span><span><kbd>‹ ›</kbd>cycle</span>';
+  $('scope-help').textContent = 'Tap to fire · hold the button to steady';
+}
+$('btn-prev-piece').addEventListener('click', () => cyclePiece(-1));
+$('btn-next-piece').addEventListener('click', () => cyclePiece(1));
+// Touch stand-in for holding Shift while scoped.
+const steady = $('scope-steady');
+steady.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  steady.setPointerCapture(e.pointerId);
+  keys.add('shift');
+});
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) steady.addEventListener(ev, () => keys.delete('shift'));
 
 $('btn-continue').addEventListener('click', resumeGame);
 $('btn-vs-ai').addEventListener('click', () => openSetup('ai'));
