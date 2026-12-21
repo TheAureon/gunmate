@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#1b1a20" />
     <meta name="description" content="Gunmate: chess, but every piece has a gun. Low-poly 3D, first-person from your pieces." />
     <title>Gunmate</title>
@@ -57,9 +60,14 @@
         <span class="rp-label">🎬 Replay</span><span id="replay-step"></span>
         <button id="replay-pause" title="Pause">⏸</button><button id="replay-speed" title="Speed">1×</button><button id="replay-stop" title="Stop">✕</button>
       </div>
-      <div id="scope" class="scope hidden"><div class="scope-ring"></div><div class="scope-chance" id="scope-chance"></div><div class="scope-help">Click to fire · hold Shift to steady · Z or right-click to lower</div></div>
+      <div id="scope" class="scope hidden"><div class="scope-ring"></div><div class="scope-chance" id="scope-chance"></div><div class="scope-help" id="scope-help">Click to fire · hold Shift to steady · Z or right-click to lower</div><button id="scope-steady" class="scope-steady">Hold to steady</button></div>
       <div id="tip" class="hidden"></div>
       <div id="banner" class="hidden"></div>
+      <div id="cycle" class="cycle-btns">
+        <button id="btn-prev-piece" aria-label="Previous piece">&lsaquo;</button>
+        <span>Pieces</span>
+        <button id="btn-next-piece" aria-label="Next piece">&rsaquo;</button>
+      </div>
       <div id="hint">
         <span><kbd>Drag</kbd>look</span>
         <span><kbd>Click</kbd>piece or square</span>
